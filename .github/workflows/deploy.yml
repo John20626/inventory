@@ -1,0 +1,47 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v3
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-size: 18
+
+    # Backend verification
+    - name: Install Server Dependencies
+      run: |
+        cd server
+        npm ci
+
+    - name: Generate Prisma Client
+      run: |
+        cd server
+        npx prisma generate
+
+    # Frontend verification
+    - name: Install Client Dependencies
+      run: |
+        cd client
+        npm ci
+
+    - name: Build Client
+      run: |
+        cd client
+        npm run build
+
+    # Docker Build Verification
+    - name: Build Docker Images (Verify Dockerfiles)
+      run: |
+        docker compose build
