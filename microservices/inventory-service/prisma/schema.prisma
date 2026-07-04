@@ -1,0 +1,131 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String          @id @default(uuid())
+  email         String          @unique
+  password      String
+  name          String
+  role          String          @default("USER") // "ADMIN", "USER"
+  status        String          @default("ACTIVE") // "ACTIVE", "INACTIVE"
+  otpCode       String?
+  otpExpires    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  
+  // Relations
+  movements     StockMovement[]
+  editRequests  EditRequest[]   @relation("Requester")
+  decisions     EditRequest[]   @relation("Decider")
+  auditLogs     AuditLog[]
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  description String?
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Supplier {
+  id            String          @id @default(uuid())
+  name          String          @unique
+  email         String?
+  phone         String?
+  address       String?
+  products      Product[]
+  movements     StockMovement[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model Product {
+  id           String          @id @default(uuid())
+  sku          String          @unique
+  name         String
+  description  String?
+  categoryId   String
+  category     Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  supplierId   String
+  supplier     Supplier        @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  currentStock Int             @default(0)
+  weight       Float           @default(0.0) // weight in kg/tons
+  bales        Int             @default(0)   // number of bales
+  minStock     Int             @default(5)
+  price        Float           @default(0.0)
+  imageUrl     String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  
+  // Relations
+  movements    StockMovement[]
+  editRequests EditRequest[]
+}
+
+model StockMovement {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type       String   // "STOCK_IN", "STOCK_OUT"
+  quantity   Int
+  weight     Float
+  bales      Int
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  customer   String?  // Optional for sales
+  price      Float?   // Sales price (if STOCK_OUT) or purchase cost
+  notes      String?
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+}
+
+model EditRequest {
+  id            String   @id @default(uuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId        String   // Requester
+  user          User     @relation("Requester", fields: [userId], references: [id], onDelete: Restrict)
+  targetField   String   // "stock" or "weight" or "bales" or "all"
+  oldStock      Int
+  newStock      Int
+  oldWeight     Float
+  newWeight     Float
+  oldBales      Int
+  newBales      Int
+  reason        String
+  otpVerified   Boolean  @default(false)
+  status        String   @default("PENDING") // "PENDING", "APPROVED", "REJECTED"
+  adminId       String?  // Decider
+  admin         User?    @relation("Decider", fields: [adminId], references: [id], onDelete: SetNull)
+  decisionNotes String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // LOGIN, PRODUCT_CREATE, PRODUCT_UPDATE, PRODUCT_DELETE, STOCK_IN, STOCK_OUT, REQUEST_CREATE, REQUEST_APPROVE, REQUEST_REJECT, REPORT_EXPORT
+  details   String
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  type      String   // INFO, WARNING, REQUEST
+  createdAt DateTime @default(now())
+}

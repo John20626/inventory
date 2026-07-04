@@ -1,0 +1,217 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique // 'ADMIN', 'MANAGER', 'STAFF'
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  password      String
+  name          String
+  roleId        String
+  role          Role           @relation(fields: [roleId], references: [id])
+  status        String         @default("ACTIVE") // 'ACTIVE', 'INACTIVE'
+  refreshToken  String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  // Relations
+  stockIns      StockIn[]
+  stockOuts     StockOut[]
+  sales         Sale[]
+  editRequests  EditRequest[]  @relation("UserRequester")
+  decisions     EditRequest[]  @relation("AdminDecider")
+  otps          OTP[]
+  auditLogs     AuditLog[]
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  description String?
+  softDeleted Boolean   @default(false)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([name])
+}
+
+model Supplier {
+  id          String         @id @default(uuid())
+  name        String         @unique
+  email       String?
+  phone       String?
+  address     String?
+  products    Product[]
+  stockIns    StockIn[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([name])
+}
+
+model Product {
+  id           String         @id @default(uuid())
+  sku          String         @unique
+  name         String         @unique
+  description  String?
+  categoryId   String
+  category     Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  supplierId   String
+  supplier     Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  price        Float          @default(0.0)
+  imageUrl     String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  
+  // Relations
+  inventory    Inventory?
+  stockIns     StockIn[]
+  stockOuts    StockOut[]
+  editRequests EditRequest[]
+
+  @@index([sku])
+  @@index([categoryId])
+  @@index([supplierId])
+}
+
+model Inventory {
+  id           String   @id @default(uuid())
+  productId    String   @unique
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  currentStock Int      @default(0)
+  weight       Float    @default(0.0) // weight in kg
+  bales        Int      @default(0)   // count of bales
+  minStock     Int      @default(5)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model StockIn {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity   Int
+  weight     Float
+  bales      Int
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  notes      String?
+  userId     String   // Operator
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now())
+
+  @@index([productId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model StockOut {
+  id         String   @id @default(uuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity   Int
+  weight     Float
+  bales      Int
+  customer   String?
+  price      Float?   // sales price
+  notes      String?
+  userId     String   // Operator
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  saleId     String?  // optional link to customer sales invoice
+  sale       Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([productId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model Sale {
+  id            String     @id @default(uuid())
+  invoiceNumber String     @unique
+  customer      String
+  paymentStatus String     @default("PENDING") // 'PENDING', 'PAID', 'CANCELLED'
+  saleDate      DateTime   @default(now())
+  totalAmount   Float      @default(0.0)
+  userId        String     // Seller
+  user          User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  stockOuts     StockOut[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([invoiceNumber])
+}
+
+model EditRequest {
+  id            String   @id @default(uuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId        String   // Requester
+  user          User     @relation("UserRequester", fields: [userId], references: [id], onDelete: Restrict)
+  targetField   String   // 'stock' | 'weight' | 'bales' | 'all'
+  oldStock      Int
+  newStock      Int
+  oldWeight     Float
+  newWeight     Float
+  oldBales      Int
+  newBales      Int
+  reason        String
+  otpVerified   Boolean  @default(false)
+  status        String   @default("PENDING") // 'PENDING', 'APPROVED', 'REJECTED'
+  adminId       String?  // Decider
+  admin         User?    @relation("AdminDecider", fields: [adminId], references: [id], onDelete: SetNull)
+  decisionNotes String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([productId])
+}
+
+model OTP {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  code      String
+  expiresAt DateTime
+  verified  Boolean  @default(false)
+  purpose   String   // e.g. 'EDIT_REQUEST', 'PASSWORD_RESET'
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  type      String   // 'INFO', 'WARNING', 'REQUEST'
+  createdAt DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // 'LOGIN', 'LOGOUT', 'PRODUCT_CREATE', etc.
+  details   String
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+}
